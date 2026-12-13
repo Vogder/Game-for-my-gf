@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Интерактивная анимация</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background-color: #131316;
+    color: #f3f4f6;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .widget-shell {
+    background: #1b1b20;
+    border: 1px solid #2b2b34;
+    border-radius: 26px;
+    width: 100%;
+    max-width: 440px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  }
+  .scene-box {
+    position: relative;
+    width: 100%;
+    height: 310px;
+    border-radius: 20px;
+    overflow: hidden;
+    border: 1px solid #2d2d37;
+    margin-bottom: 14px;
+    background: linear-gradient(180deg, #161822 0%, #242938 68%, #9ca3af 70%, #d1d5db 100%);
+  }
+  .speech-bubble {
+    position: absolute;
+    top: 46px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(34, 36, 44, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #f9fafb;
+    padding: 7px 14px;
+    border-radius: 14px;
+    font-size: 13.5px;
+    line-height: 1.25;
+    font-weight: 500;
+    text-align: center;
+    white-space: normal;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    z-index: 15;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    transition: transform 0.15s ease, opacity 0.2s ease;
+  }
+  .speech-bubble::after {
+    content: "";
+    position: absolute;
+    bottom: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-width: 6px 6px 0;
+    border-style: solid;
+    border-color: rgba(34, 36, 44, 0.92) transparent transparent transparent;
+  }
+  .top-controls {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 6px;
+    z-index: 16;
+  }
+  .scene-control-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(45, 48, 58, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: #f3f4f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 12px;
+    transition: background 0.2s ease, transform 0.1s ease;
+  }
+  .scene-control-btn:hover {
+    background: rgba(65, 69, 82, 0.95);
+  }
+  .scene-control-btn:active {
+    transform: scale(0.92);
+  }
+  svg#scene-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #char-pop {
+    transform-origin: 200px 310px;
+    transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  #char-pop.pop {
+    transform: scale(1.03) translateY(-2px);
+  }
+  #char-breathe {
+    transform-origin: 200px 310px;
+    animation: breatheAnim 3.2s ease-in-out infinite;
+  }
+  @keyframes breatheAnim {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-3px); }
+  }
+  #char-shiver {
+    transform-origin: 200px 225px;
+  }
+  #char-shiver.shiver-mild {
+    animation: shiverMild 0.24s infinite ease-in-out;
+  }
+  #char-shiver.shiver-hard {
+    animation: shiverHard 0.16s infinite ease-in-out;
+  }
+  @keyframes shiverMild {
+    0%, 100% { transform: translate(0px, 0px); }
+    33% { transform: translate(-0.45px, 0.15px); }
+    66% { transform: translate(0.45px, -0.15px); }
+  }
+  @keyframes shiverHard {
+    0%, 100% { transform: translate(0px, 0px); }
+    25% { transform: translate(-0.85px, 0.25px); }
+    50% { transform: translate(0.85px, -0.25px); }
+    75% { transform: translate(-0.6px, -0.2px); }
+  }
+  .heart-float {
+    position: absolute;
+    pointer-events: none;
+    z-index: 20;
+    animation: riseHeart 1.25s ease-out forwards;
+  }
+  @keyframes riseHeart {
+    0% {
+      opacity: 0;
+      transform: translate(-50%, 0) scale(0.45);
+    }
+    20% {
+      opacity: 1;
+      transform: translate(-50%, -14px) scale(1.05);
+    }
+    100% {
+      opacity: 0;
+      transform: translate(calc(-50% + var(--dx)), -115px) scale(0.85);
+    }
+  }
+  .stats-row {
+    width: 100%;
+    background: #23232a;
+    border: 1px solid #30303b;
+    border-radius: 16px;
+    padding: 12px 10px;
+    display: grid;
+    grid-template-columns: 0.85fr 0.95fr 1.2fr;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .stat-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .stat-title {
+    font-size: 12px;
+    color: #9ca3af;
+  }
+  .stat-num {
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+  }
+  .controls-col {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .btn-two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .btn {
+    border: none;
+    border-radius: 14px;
+    padding: 13px 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #ffffff;
+    cursor: pointer;
+    transition: transform 0.1s ease, filter 0.15s ease;
+  }
+  .btn:active {
+    transform: scale(0.96);
+  }
+  .btn:hover {
+    filter: brightness(1.08);
+  }
+  .btn-cheek {
+    background: #e11d48;
+  }
+  .btn-neck {
+    background: #7c3aed;
+  }
+  .btn-lips {
+    width: 100%;
+    background: linear-gradient(135deg, #f43f5e, #db2777);
+    box-shadow: 0 6px 20px rgba(244, 63, 94, 0.35);
+    display: none;
+    animation: fadeUp 0.2s ease-out;
+  }
+  .btn-lips.visible {
+    display: block;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .kiss-stamp {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  .kiss-stamp.active {
+    opacity: 0.92;
+  }
+</style>
+</head>
+<body>
+
+<div class="widget-shell">
+  <div class="scene-box" id="scene-box">
+    <div class="top-controls">
+      <button class="scene-control-btn" id="reset-btn" title="Сбросить смущение">↺</button>
+      <button class="scene-control-btn" id="pause-btn" title="Пауза / Спад смущения">❚❚</button>
+    </div>
+    <div class="speech-bubble" id="speech">Как день прошел?</div>
+
+    <svg id="scene-svg" viewBox="0 0 400 310" xmlns="http://www.w3.org/2000/svg">
+      <!-- ФОН: Ночной зимний лес -->
+      <g id="bg-forest">
+        <polygon points="34,0 44,0 38,245 26,245" fill="#101218" opacity="0.85"/>
+        <polygon points="82,0 95,0 104,245 90,245" fill="#12141c" opacity="0.9"/>
+        <polygon points="124,0 130,0 127,245 120,245" fill="#161923" opacity="0.7"/>
+        <polygon points="274,0 282,0 276,245 266,245" fill="#161923" opacity="0.75"/>
+        <polygon points="304,0 318,0 310,245 294,245" fill="#101218" opacity="0.92"/>
+        <polygon points="358,0 368,0 374,245 362,245" fill="#12141c" opacity="0.85"/>
+
+        <path d="M0 242 Q110 232 215 243 Q315 252 400 238 L400 310 L0 310 Z" fill="#9ca3af"/>
+        <path d="M0 254 Q145 264 275 250 Q340 244 400 253 L400 310 L0 310 Z" fill="#cbd5e1"/>
+      </g>
+
+      <!-- ПЕРСОНАЖ -->
+      <g id="char-pop" transform="translate(0, 14)">
+        <g id="char-breathe">
+          <g id="char-shiver">
+
+            <!-- Задний слой волос -->
+            <path d="M152 128 C142 152, 141 184, 149 216 L158 206 L164 218 L171 207 L229 207 L236 218 L242 206 L251 216 C259 184, 258 152, 248 128 Z" fill="#a88b63" stroke="#7d6443" stroke-width="1.2"/>
+
+            <!-- ШЕЯ -->
+            <rect x="187" y="186" width="26" height="28" fill="#f3c8b2"/>
+            <path d="M187 188 Q200 198 213 188 L213 196 Q200 205 187 196 Z" fill="#d9a186" opacity="0.55"/>
+
+            <!-- След от поцелуя на шее -->
+            <g id="kiss-neck" class="kiss-stamp" transform="translate(205, 202) rotate(-15) scale(0.6)">
+              <path d="M-12 0 C-7 -7, -2 -7, 0 -3 C2 -7, 7 -7, 12 0 C6 2, -6 2, -12 0 Z" fill="#f43f5e"/>
+              <path d="M-11 2 C-5 9, 5 9, 11 2 C5 4, -5 4, -11 2 Z" fill="#f43f5e"/>
+            </g>
+
+            <!-- ОДЕЖДА -->
+            <g>
+              <path d="M122 315 C124 238, 144 214, 178 208 L222 208 C256 214, 276 238, 278 315 Z" fill="#141417"/>
+              <polygon points="180,208 220,208 211,315 189,315" fill="#f8fafc"/>
+              <polygon points="180,206 200,224 187,233 176,215" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="0.8"/>
+              <polygon points="220,206 200,224 213,233 224,215" fill="#e2e8f0" stroke="#cbd5e1" stroke-width="0.8"/>
+              <polygon points="195,220 205,220 203,230 197,230" fill="#09090b"/>
+              <polygon points="197,230 203,230 206,315 194,315" fill="#09090b"/>
+              <path d="M178 208 L192 315 L166 315 L158 240 L172 228 L165 214 Z" fill="#232329" stroke="#32323b" stroke-width="1"/>
+              <path d="M222 208 L208 315 L234 315 L242 240 L228 228 L235 214 Z" fill="#232329" stroke="#32323b" stroke-width="1"/>
+              <path d="M142 232 L136 315" stroke="#2e2e36" stroke-width="2" fill="none"/>
+              <path d="M258 232 L264 315" stroke="#2e2e36" stroke-width="2" fill="none"/>
+            </g>
+
+            <!-- ГОЛОВА / ЛИЦО -->
+            <path d="M161 132 C161 100, 239 100, 239 132 C239 166, 224 190, 200 192 C176 190, 161 166, 161 132 Z" fill="#fad4be"/>
+
+            <!-- Румянец на щеках -->
+            <g id="blush-layer" opacity="0.12">
+              <ellipse cx="176" cy="162" rx="12" ry="6" fill="#fb7185"/>
+              <ellipse cx="224" cy="162" rx="12" ry="6" fill="#fb7185"/>
+              <g id="blush-hatch" stroke="#f43f5e" stroke-width="1.3" stroke-linecap="round" opacity="0">
+                <line x1="170" y1="159" x2="173" y2="165"/>
+                <line x1="175" y1="159" x2="178" y2="165"/>
+                <line x1="180" y1="159" x2="183" y2="165"/>
+                <line x1="218" y1="159" x2="221" y2="165"/>
+                <line x1="223" y1="159" x2="226" y2="165"/>
+                <line x1="228" y1="159" x2="231" y2="165"/>
+              </g>
+            </g>
+
+            <!-- Следы от поцелуев на щеках -->
+            <g id="kiss-cheek-l" class="kiss-stamp" transform="translate(172, 164) rotate(-14) scale(0.62)">
+              <path d="M-12 0 C-7 -7, -2 -7, 0 -3 C2 -7, 7 -7, 12 0 C6 2, -6 2, -12 0 Z" fill="#f43f5e"/>
+              <path d="M-11 2 C-5 9, 5 9, 11 2 C5 4, -5 4, -11 2 Z" fill="#f43f5e"/>
+            </g>
+            <g id="kiss-cheek-r" class="kiss-stamp" transform="translate(228, 164) rotate(14) scale(0.62)">
+              <path d="M-12 0 C-7 -7, -2 -7, 0 -3 C2 -7, 7 -7, 12 0 C6 2, -6 2, -12 0 Z" fill="#f43f5e"/>
+              <path d="M-11 2 C-5 9, 5 9, 11 2 C5 4, -5 4, -11 2 Z" fill="#f43f5e"/>
+            </g>
+
+            <!-- ГЛАЗА -->
+            <g id="eyes-normal">
+              <!-- Левый глаз -->
+              <ellipse cx="180" cy="150" rx="9.2" ry="8" fill="#ffffff" stroke="#374151" stroke-width="1.2"/>
+              <circle cx="180" cy="150" r="5.5" fill="#5c7a64"/>
+              <circle cx="180" cy="150" r="2.7" fill="#18221b"/>
+              <circle cx="177.5" cy="147.5" r="1.9" fill="#ffffff"/>
+              <path d="M170.5 146 Q180 140.5 189.5 146" stroke="#1f2937" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+              <!-- Правый глаз -->
+              <ellipse cx="220" cy="150" rx="9.2" ry="8" fill="#ffffff" stroke="#374151" stroke-width="1.2"/>
+              <circle cx="220" cy="150" r="5.5" fill="#5c7a64"/>
+              <circle cx="220" cy="150" r="2.7" fill="#18221b"/>
+              <circle cx="217.5" cy="147.5" r="1.9" fill="#ffffff"/>
+              <path d="M210.5 146 Q220 140.5 229.5 146" stroke="#1f2937" stroke-width="2" fill="none" stroke-linecap="round"/>
+            </g>
+
+            <!-- ГЛАЗА: Отведены вниз и в сторону -->
+            <g id="eyes-averted" style="display: none;">
+              <ellipse cx="180" cy="150" rx="9.2" ry="7.2" fill="#ffffff" stroke="#374151" stroke-width="1.2"/>
+              <circle cx="176.5" cy="152.2" r="5" fill="#5c7a64"/>
+              <circle cx="176.5" cy="152.2" r="2.5" fill="#18221b"/>
+              <circle cx="174.5" cy="150.2" r="1.6" fill="#ffffff"/>
+              <path d="M170.5 146.5 Q180 142.5 189.5 146.5" stroke="#1f2937" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+              <ellipse cx="220" cy="150" rx="9.2" ry="7.2" fill="#ffffff" stroke="#374151" stroke-width="1.2"/>
+              <circle cx="216.5" cy="152.2" r="5" fill="#5c7a64"/>
+              <circle cx="216.5" cy="152.2" r="2.5" fill="#18221b"/>
+              <circle cx="214.5" cy="150.2" r="1.6" fill="#ffffff"/>
+              <path d="M210.5 146.5 Q220 142.5 229.5 146.5" stroke="#1f2937" stroke-width="2" fill="none" stroke-linecap="round"/>
+            </g>
+
+            <!-- Нос -->
+            <path d="M199 156 L197.5 163 L201 164" stroke="#c98e73" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+            <!-- Рот -->
+            <path id="mouth" d="M193 176 Q200 179 207 176" stroke="#a65e4e" stroke-width="2" fill="none" stroke-linecap="round"/>
+
+            <!-- След от поцелуя на губах -->
+            <g id="kiss-lips" class="kiss-stamp" transform="translate(200, 176) scale(0.62)">
+              <path d="M-12 0 C-7 -7, -2 -7, 0 -3 C2 -7, 7 -7, 12 0 C6 2, -6 2, -12 0 Z" fill="#f43f5e"/>
+              <path d="M-11 2 C-5 9, 5 9, 11 2 C5 4, -5 4, -11 2 Z" fill="#f43f5e"/>
+            </g>
+
+            <!-- Капля пота -->
+            <path id="sweat-drop" d="M233 130 C233 130, 228 137, 228 141 C228 144, 230.5 146, 233 146 C235.5 146, 238 144, 238 141 C238 137, 233 130, 233 130 Z" fill="#38bdf8" opacity="0"/>
+
+            <!-- ПРИЧЁСКА -->
+            <g fill="#bfa074" stroke="#8c714c" stroke-width="1.1" stroke-linejoin="round">
+              <path d="M156 116 C147 140, 146 174, 152 208 L160 198 L166 209 C164 182, 164 156, 167 134 Z"/>
+              <path d="M244 116 C253 140, 254 174, 248 208 L240 198 L234 209 C236 182, 236 156, 233 134 Z"/>
+
+              <path d="M153 140
+                       C151 102, 174 86, 200 86
+                       C226 86, 249 102, 247 140
+                       L240 126 L235 146 L228 124 L221 148 L214 123 L207 149 L200 123 L193 149 L186 123 L179 148 L172 124 L165 146 L160 126 Z"/>
+            </g>
+
+            <!-- Два торчащих завитка на макушке -->
+            <path d="M182 89 Q172 80 164 86" fill="none" stroke="#9e8056" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M218 89 Q228 80 236 86" fill="none" stroke="#9e8056" stroke-width="1.8" stroke-linecap="round"/>
+
+            <!-- Тонкие прядки на макушке -->
+            <g stroke="#9e8056" stroke-width="1.1" fill="none" stroke-linecap="round" opacity="0.65">
+              <path d="M192 92 Q188 104 187 116"/>
+              <path d="M202 90 Q201 103 202 116"/>
+              <path d="M212 92 Q215 104 216 116"/>
+            </g>
+
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-cell">
+      <span class="stat-title">Поцелуи</span>
+      <span class="stat-num" id="kisses-val">0</span>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-title">Смущение</span>
+      <span class="stat-num" id="emb-val">0 %</span>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-title">Состояние</span>
+      <span class="stat-num" id="state-val">Спокоен</span>
+    </div>
+  </div>
+
+  <div class="controls-col">
+    <div class="btn-two">
+      <button class="btn btn-cheek" id="btn-cheek">Поцеловать в щёки</button>
+      <button class="btn btn-neck" id="btn-neck">Поцеловать в шею</button>
+    </div>
+    <button class="btn btn-lips" id="btn-lips">Поцеловать в губы</button>
+  </div>
+</div>
+
+<script>
+  let kisses = 0;
+  let embarrassment = 0;
+  let lastState = 'Спокоен';
+  let currentPhrase = 'Как день прошел?';
+  let customPhrase = null;
+  let cheekToggle = false;
+  let isPaused = false;
+
+  const phrasesByState = {
+    'Спокоен': [
+      'Как день прошел?',
+      'Ты сегодня какая-то особенная...',
+      'Холодно на улице, да?',
+      'Всё в порядке?',
+      'Чего так смотришь?'
+    ],
+    'Смущён': [
+      'какой повод?',
+      'Сонь...',
+      'Эй, ты чего так внезапно...',
+      'Подожди, не так близко...',
+      'У меня сейчас уши сгорят...'
+    ],
+    'Покраснел': [
+      '.....',
+      'Сонь, хватит, я сейчас расплавлюсь...',
+      'Т-ты специально это делаешь?!',
+      'Я же не железный...',
+      'Дай хотя бы дух перевести...'
+    ],
+    'Теряет сознание': [
+      'До дня рождения ведь еще месяц..',
+      'Всё, я больше не выдержу...',
+      'У меня сейчас сердце выпрыгнет...',
+      'Сонь... пощади...',
+      'Кажется, у меня голова кружится...'
+    ]
+  };
+
+  function pickRandomPhrase(state, exclude) {
+    const list = phrasesByState[state] || ['...'];
+    if (list.length <= 1) return list[0];
+    let next = list[Math.floor(Math.random() * list.length)];
+    if (next === exclude) {
+      next = list[(list.indexOf(next) + 1) % list.length];
+    }
+    return next;
+  }
+
+  const speechEl = document.getElementById('speech');
+  const pauseBtn = document.getElementById('pause-btn');
+  const resetBtn = document.getElementById('reset-btn');
+  const kissesEl = document.getElementById('kisses-val');
+  const embEl = document.getElementById('emb-val');
+  const stateEl = document.getElementById('state-val');
+  const sceneBox = document.getElementById('scene-box');
+  const charPop = document.getElementById('char-pop');
+  const charShiver = document.getElementById('char-shiver');
+
+  const blushLayer = document.getElementById('blush-layer');
+  const blushHatch = document.getElementById('blush-hatch');
+  const eyesNormal = document.getElementById('eyes-normal');
+  const eyesAverted = document.getElementById('eyes-averted');
+  const mouthEl = document.getElementById('mouth');
+  const sweatEl = document.getElementById('sweat-drop');
+
+  const kissNeck = document.getElementById('kiss-neck');
+  const kissCheekL = document.getElementById('kiss-cheek-l');
+  const kissCheekR = document.getElementById('kiss-cheek-r');
+  const kissLips = document.getElementById('kiss-lips');
+
+  const btnCheek = document.getElementById('btn-cheek');
+  const btnNeck = document.getElementById('btn-neck');
+  const btnLips = document.getElementById('btn-lips');
+
+  const timers = {};
+
+  function showKiss(el, key) {
+    el.classList.add('active');
+    clearTimeout(timers[key]);
+    timers[key] = setTimeout(() => {
+      el.classList.remove('active');
+    }, 2400);
+  }
+
+  function spawnHearts(count = 3) {
+    for (let i = 0; i < count; i++) {
+      const h = document.createElement('div');
+      h.className = 'heart-float';
+      h.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="#f43f5e"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+
+      const leftPos = 140 + Math.random() * 120;
+      const topPos = 145 + Math.random() * 65;
+      const dx = (Math.random() - 0.5) * 90 + 'px';
+
+      h.style.left = leftPos + 'px';
+      h.style.top = topPos + 'px';
+      h.style.setProperty('--dx', dx);
+
+      sceneBox.appendChild(h);
+      setTimeout(() => h.remove(), 1250);
+    }
+  }
+
+  function animatePop() {
+    charPop.classList.remove('pop');
+    void charPop.offsetWidth;
+    charPop.classList.add('pop');
+    setTimeout(() => charPop.classList.remove('pop'), 150);
+  }
+
+  function getState(pct) {
+    if (pct < 25) return 'Спокоен';
+    if (pct < 55) return 'Смущён';
+    if (pct < 85) return 'Покраснел';
+    return 'Теряет сознание';
+  }
+
+  function updateUI(onClick = false) {
+    const pct = Math.round(embarrassment);
+    kissesEl.textContent = kisses;
+    embEl.textContent = pct + ' %';
+
+    const currentState = getState(pct);
+    stateEl.textContent = currentState;
+
+    if (currentState !== lastState) {
+      if (pct < 85) {
+        customPhrase = null;
+      }
+      if (currentState === 'Спокоен') {
+        currentPhrase = 'Как день прошел?';
+      } else if (currentState === 'Покраснел') {
+        currentPhrase = Math.random() < 0.55 ? '.....' : pickRandomPhrase(currentState, currentPhrase);
+      } else if (currentState === 'Теряет сознание') {
+        currentPhrase = Math.random() < 0.55 ? 'До дня рождения ведь еще месяц..' : pickRandomPhrase(currentState, currentPhrase);
+      } else {
+        currentPhrase = pickRandomPhrase(currentState, currentPhrase);
+      }
+      lastState = currentState;
+    } else if (onClick && !customPhrase) {
+      if (Math.random() < 0.45) {
+        currentPhrase = pickRandomPhrase(currentState, currentPhrase);
+      }
+    }
+
+    speechEl.textContent = customPhrase || currentPhrase;
+
+    const blushAlpha = Math.min(0.92, 0.1 + (pct / 100) * 0.82);
+    blushLayer.setAttribute('opacity', blushAlpha.toFixed(2));
+    blushHatch.setAttribute('opacity', pct >= 55 ? '0.75' : '0');
+
+    charShiver.classList.remove('shiver-mild', 'shiver-hard');
+
+    if (currentState === 'Спокоен') {
+      eyesNormal.style.display = 'block';
+      eyesAverted.style.display = 'none';
+      mouthEl.setAttribute('d', 'M193 176 Q200 179 207 176');
+      sweatEl.setAttribute('opacity', '0');
+    } else if (currentState === 'Смущён') {
+      eyesNormal.style.display = 'block';
+      eyesAverted.style.display = 'none';
+      mouthEl.setAttribute('d', 'M192 177 Q196 174 200 177 Q204 180 208 177');
+      sweatEl.setAttribute('opacity', '0');
+    } else if (currentState === 'Покраснел') {
+      eyesNormal.style.display = 'none';
+      eyesAverted.style.display = 'block';
+      mouthEl.setAttribute('d', 'M193 178 Q200 175 207 178');
+      sweatEl.setAttribute('opacity', '0.55');
+      charShiver.classList.add('shiver-mild');
+    } else {
+      eyesNormal.style.display = 'none';
+      eyesAverted.style.display = 'block';
+      mouthEl.setAttribute('d', 'M194 178 L206 178');
+      sweatEl.setAttribute('opacity', '0.95');
+      charShiver.classList.add('shiver-hard');
+    }
+
+    if (pct >= 85) {
+      btnLips.classList.add('visible');
+    } else {
+      btnLips.classList.remove('visible');
+    }
+  }
+
+  btnCheek.addEventListener('click', () => {
+    kisses++;
+    embarrassment = Math.min(100, embarrassment + 8);
+    cheekToggle = !cheekToggle;
+    showKiss(cheekToggle ? kissCheekL : kissCheekR, cheekToggle ? 'cl' : 'cr');
+    spawnHearts(3);
+    animatePop();
+    updateUI(true);
+  });
+
+  btnNeck.addEventListener('click', () => {
+    kisses++;
+    embarrassment = Math.min(100, embarrassment + 12);
+    showKiss(kissNeck, 'nk');
+    spawnHearts(4);
+    animatePop();
+    updateUI(true);
+  });
+
+  btnLips.addEventListener('click', () => {
+    kisses++;
+    embarrassment = 100;
+    customPhrase = 'Ты решила не выполнять ачивку?...';
+    showKiss(kissLips, 'lp');
+    spawnHearts(7);
+    animatePop();
+    updateUI(true);
+  });
+
+  resetBtn.addEventListener('click', () => {
+    embarrassment = 0;
+    customPhrase = null;
+    lastState = 'Спокоен';
+    currentPhrase = pickRandomPhrase('Спокоен');
+    kissNeck.classList.remove('active');
+    kissCheekL.classList.remove('active');
+    kissCheekR.classList.remove('active');
+    kissLips.classList.remove('active');
+    updateUI(false);
+  });
+
+  pauseBtn.addEventListener('click', () => {
+    isPaused = !isPaused;
+    pauseBtn.textContent = isPaused ? '▶' : '❚❚';
+  });
+
+  setInterval(() => {
+    if (!isPaused && embarrassment > 0) {
+      embarrassment = Math.max(0, embarrassment - 0.5);
+      updateUI(false);
+    }
+  }, 420);
+
+  updateUI(false);
+</script>
+</body>
+</html>
